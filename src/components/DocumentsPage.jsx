@@ -60,7 +60,7 @@ function sortForCustomers(documents) {
   return [...documents].sort((a, b) => {
     const openable = Number(isHosted(b)) - Number(isHosted(a));
     if (openable !== 0) return openable;
-    return a.title.localeCompare(b.title, "vi");
+    return a.title.localeCompare(b.title, "vi", { numeric: true });
   });
 }
 
@@ -353,8 +353,8 @@ export function DocumentsPage({ language }) {
                     {dc.mapNoData}
                   </span>
                 </div>
-                <em>{dc.mapHint}</em>
-                <em>{dc.sites.legend} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> · <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a></em>
+                <em className="legend-hint">{dc.mapHint}</em>
+                <em><span className="legend-hint">{dc.sites.legend} </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> · <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a></em>
               </div>
             </div>
 

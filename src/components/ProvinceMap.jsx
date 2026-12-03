@@ -351,11 +351,12 @@ function SvgProvinceMap({
         }}
       >
         <defs>
+          {/* Shadow offsets are in user units, so divide by zoom to keep them screen-sized. */}
           <filter id="province-lift" x="-14%" y="-14%" width="132%" height="132%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.6" floodColor="#0b241d" floodOpacity="0.42" />
+            <feDropShadow dx="0" dy={2 / view.scale} stdDeviation={2.6 / view.scale} floodColor="#0b241d" floodOpacity="0.42" />
           </filter>
           <filter id="province-lift-strong" x="-18%" y="-18%" width="142%" height="142%">
-            <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#0b241d" floodOpacity="0.55" />
+            <feDropShadow dx="0" dy={3 / view.scale} stdDeviation={4 / view.scale} floodColor="#0b241d" floodOpacity="0.55" />
           </filter>
         </defs>
 
@@ -367,8 +368,8 @@ function SvgProvinceMap({
               fill={provinceFill(shape.count, maxCount, shape.region)}
               fillOpacity={shape.count ? (shape.isSelected ? 1 : 0.9) : 0.5}
               stroke={shape.isSelected ? "#0b241d" : provinceStroke(shape.region, shape.count > 0)}
-              strokeWidth={(shape.isSelected ? 3.6 : shape.count ? 2.1 : 0.6) / view.scale}
               strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
               filter={shape.count ? (shape.isSelected ? "url(#province-lift-strong)" : "url(#province-lift)") : undefined}
               className={`province-shape ${shape.count ? "has-docs" : "is-empty"} ${shape.isSelected ? "is-selected" : ""}`}
               tabIndex={shape.count ? 0 : -1}

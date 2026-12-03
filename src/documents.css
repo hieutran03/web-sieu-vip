@@ -154,19 +154,34 @@
   width: 100%;
 }
 
+/* Paths use non-scaling strokes, so these widths are screen pixels at every zoom level. */
 .province-shape {
+  stroke-width: 0.5px;
   transition: fill-opacity 0.18s var(--atlas-ease), stroke-width 0.18s var(--atlas-ease);
+}
+
+.province-shape:focus {
+  outline: none;
 }
 
 .province-shape.has-docs {
   cursor: pointer;
+  stroke-width: 1.3px;
 }
 
 .province-shape.has-docs:hover,
 .province-shape.has-docs:focus-visible {
   fill-opacity: 1;
-  outline: none;
-  stroke-width: 3;
+  stroke-width: 2px;
+}
+
+.province-shape.is-selected,
+.province-shape.is-selected:hover {
+  stroke-width: 2.4px;
+}
+
+.province-shape.is-selected:focus-visible {
+  stroke-width: 3.2px;
 }
 
 /* Provinces without data stay as quiet scenery: no pointer, no hover, no shadow. */
@@ -1135,8 +1150,12 @@
 }
 
 .docs-narrative-actions button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.6;
+}
+
+.docs-narrative-actions button[aria-busy="true"] {
+  cursor: wait;
 }
 
 .docs-narrative-actions em {
@@ -1287,6 +1306,44 @@
 
   .docs-map-stage {
     min-height: 420px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Compact legend so it does not cover the southern provinces on phones. */
+  .docs-map-legend {
+    bottom: 0.5rem;
+    gap: 0.25rem;
+    left: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    right: 3.6rem;
+  }
+
+  .docs-map-legend strong {
+    font-size: 0.64rem;
+  }
+
+  .legend-scale {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.75rem;
+  }
+
+  .legend-region {
+    font-size: 0.66rem;
+  }
+
+  .legend-region b {
+    margin-left: 0;
+    padding-left: 0.15rem;
+  }
+
+  .docs-map-legend .legend-hint {
+    display: none;
+  }
+
+  .docs-map-legend em {
+    font-size: 0.6rem;
   }
 }
 
@@ -1702,6 +1759,7 @@
 .docs-location-filters select:focus-visible { outline: 2px solid var(--atlas-green); outline-offset: 2px; }
 .docs-location-filters select:disabled { opacity: .6; cursor: not-allowed; }
 .site-map-point { cursor: pointer; }
+.site-map-point:focus { outline: none; }
 .site-point-hit { fill: transparent; }
 .site-point-pin { fill: oklch(41% 0.105 162); stroke: oklch(97.7% 0.009 98); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .site-point-center { fill: oklch(97.7% 0.009 98); pointer-events: none; }
