@@ -6,7 +6,7 @@ import { inSiteScope } from "../src/shared/scope.js";
 import { classifyDocument } from "../src/shared/classify.js";
 import { buildStats, filterDocuments, mergeHosting } from "../src/shared/catalogStats.js";
 import { readRoute, resolveCatalogRoute } from "../src/lib/routes.js";
-import { DISTRICT_LOCATIONS } from "../src/data/districtLocations.js";
+import { siteForDocument } from "../src/data/surveySites.js";
 
 const catalog = JSON.parse(fs.readFileSync(new URL("../src/data/documentCatalog.json", import.meta.url), "utf8"));
 const docs = catalog.documents;
@@ -61,12 +61,14 @@ test("live data cannot replace a newer local file with an older size", () => {
 
 test("old links are reset when their location no longer exists in the catalog", () => {
   const old = readRoute(new URL("https://example.test/map?region=north&province=bac-ninh&zone=vsip"));
-  const resolved = resolveCatalogRoute(old, docs, DISTRICT_LOCATIONS);
+  const resolved = resolveCatalogRoute(old, docs, siteForDocument);
   assert.equal(resolved.region, null);
   assert.equal(resolved.province, null);
   assert.equal(resolved.zone, null);
-  const current = resolveCatalogRoute(readRoute(new URL("https://example.test/map?province=long-an&district=duc-hoa")), docs, DISTRICT_LOCATIONS);
-  assert.equal(current.district, "duc-hoa");
+  const current = resolveCatalogRoute(readRoute(new URL("https://example.test/map?province=long-an&site=xuyen-a")), docs, siteForDocument);
+  assert.equal(current.site, "xuyen-a");
+  const elsewhere = resolveCatalogRoute(readRoute(new URL("https://example.test/map?province=dong-nai&site=xuyen-a")), docs, siteForDocument);
+  assert.equal(elsewhere.site, null);
 });
 
 test("live endpoint can fall back to the catalog when stores are not configured", () => {
