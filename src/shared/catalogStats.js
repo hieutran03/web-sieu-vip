@@ -73,7 +73,7 @@ export function buildZones(documents) {
     zone.hasMap = ZONE_COVERAGE_CATEGORIES.map.some((category) => zone.categories[category] > 0);
     zone.hasGeology = ZONE_COVERAGE_CATEGORIES.geology.some((category) => zone.categories[category] > 0);
     zone.coverage = zone.hasMap && zone.hasGeology ? "complete" : zone.hasMap ? "map-only" : zone.hasGeology ? "geology-only" : "sparse";
-    zone.documents.sort((a, b) => a.title.localeCompare(b.title, "vi"));
+    zone.documents.sort((a, b) => a.title.localeCompare(b.title, "vi", { numeric: true }));
   }
 
   return [...zones.values()].sort((a, b) => b.documentCount - a.documentCount);

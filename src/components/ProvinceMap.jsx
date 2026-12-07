@@ -16,8 +16,18 @@ const MAP_CENTER = { lat: 15.2, lng: 110.5 };
 const MAP_ZOOM = 5;
 
 const ZOOM_MIN = 1;
-const ZOOM_MAX = 8;
+// High enough to separate survey sites 1–2 km apart inside one industrial cluster.
+const ZOOM_MAX = 24;
 const ZOOM_STEP = 1.45;
+const SITE_FOCUS_ZOOM = 12;
+const PIN_PATH = "M0 0 C-3 -5 -14 -15 -14 -22 A14 14 0 1 1 14 -22 C14 -15 3 -5 0 0 Z";
+const PIN_COLORS = { site: "#145c43", zone: "#145c43", commune: "#3f7f68", district: "#8a8f86", selected: "#a05c00" };
+
+/** Pins of the selected province, or all of them once zoomed in; the selected pin paints last. */
+function visibleSites(sites, selectedSlug, selectedSiteKey, showAll) {
+  const shown = sites.filter((site) => showAll || site.provinceSlug === selectedSlug || site.key === selectedSiteKey);
+  return [...shown.filter((site) => site.key !== selectedSiteKey), ...shown.filter((site) => site.key === selectedSiteKey)];
+}
 
 // Google Maps only accepts hex/rgb, so the choropleth is mixed in sRGB from these bases.
 const REGION_BASE = {
@@ -160,6 +170,12 @@ function useMapTransform(projection) {
 
   const reset = useCallback(() => setView({ scale: 1, x: 0, y: 0 }), []);
 
+  /** Centre a projected point at the given zoom. */
+  const focusOn = useCallback(
+    ([px, py], scale) => setView({ scale, x: projection.width / 2 - px * scale, y: projection.height / 2 - py * scale }),
+    [projection.height, projection.width]
+  );
+
   const onWheel = useCallback(
     (event) => {
       event.preventDefault();
@@ -209,7 +225,7 @@ function useMapTransform(projection) {
     return moved;
   }, []);
 
-  return { svgRef, view, layout, toPixels, zoomBy, reset, onWheel, onPointerDown, onPointerMove, endDrag };
+  return { svgRef, view, layout, toPixels, zoomBy, reset, focusOn, onWheel, onPointerDown, onPointerMove, endDrag };
 }
 
 /** The archipelagos, drawn in place with a label — same map, real coordinates. */
@@ -261,13 +277,19 @@ function SvgProvinceMap({
   showIslands = true,
   zoomLabels,
   renderPopover,
-  districtPoints = [],
-  onSelectDistrict,
-  selectedDistrictKey
+  sitePoints = [],
+  onSelectSite,
+  selectedSiteKey
 }) {
   const projection = useMemo(() => svgProjection(features, { includeIslands: showIslands }), [features, showIslands]);
-  const { svgRef, view, layout, toPixels, zoomBy, reset, onWheel, onPointerDown, onPointerMove, endDrag } = useMapTransform(projection);
+  const { svgRef, view, layout, toPixels, zoomBy, reset, focusOn, onWheel, onPointerDown, onPointerMove, endDrag } = useMapTransform(projection);
   const dragEndedRef = useRef(false);
+
+  // Sites in one province sit a few km apart, so their pins overlap until the map zooms in.
+  const focusedSite = sitePoints.find((site) => site.key === selectedSiteKey);
+  useEffect(() => {
+    if (focusedSite) focusOn(projection.project([focusedSite.lng, focusedSite.lat]), SITE_FOCUS_ZOOM);
+  }, [focusOn, focusedSite, projection]);
 
   // Wheel needs a non-passive listener so it can preventDefault.
   useEffect(() => {
@@ -329,11 +351,12 @@ function SvgProvinceMap({
         }}
       >
         <defs>
+          {/* Shadow offsets are in user units, so divide by zoom to keep them screen-sized. */}
           <filter id="province-lift" x="-14%" y="-14%" width="132%" height="132%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.6" floodColor="#0b241d" floodOpacity="0.42" />
+            <feDropShadow dx="0" dy={2 / view.scale} stdDeviation={2.6 / view.scale} floodColor="#0b241d" floodOpacity="0.42" />
           </filter>
           <filter id="province-lift-strong" x="-18%" y="-18%" width="142%" height="142%">
-            <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#0b241d" floodOpacity="0.55" />
+            <feDropShadow dx="0" dy={3 / view.scale} stdDeviation={4 / view.scale} floodColor="#0b241d" floodOpacity="0.55" />
           </filter>
         </defs>
 
@@ -345,8 +368,8 @@ function SvgProvinceMap({
               fill={provinceFill(shape.count, maxCount, shape.region)}
               fillOpacity={shape.count ? (shape.isSelected ? 1 : 0.9) : 0.5}
               stroke={shape.isSelected ? "#0b241d" : provinceStroke(shape.region, shape.count > 0)}
-              strokeWidth={(shape.isSelected ? 3.6 : shape.count ? 2.1 : 0.6) / view.scale}
               strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
               filter={shape.count ? (shape.isSelected ? "url(#province-lift-strong)" : "url(#province-lift)") : undefined}
               className={`province-shape ${shape.count ? "has-docs" : "is-empty"} ${shape.isSelected ? "is-selected" : ""}`}
               tabIndex={shape.count ? 0 : -1}
@@ -371,19 +394,21 @@ function SvgProvinceMap({
           ))}
 
           {showIslands ? <IslandOverlay projection={projection} language={language} scale={view.scale} /> : null}
-          {districtPoints.filter((point) => view.scale >= 2 || point.provinceSlug === selectedSlug).map((point) => {
-            const [cx, cy] = projection.project([point.lng, point.lat]);
-            return <g key={point.key} role="button" tabIndex={0} aria-label={point.name} className={`district-map-point ${point.key === selectedDistrictKey ? "is-selected" : ""}`}
+          {visibleSites(sitePoints, selectedSlug, selectedSiteKey, view.scale >= 2).map((site) => {
+            const [cx, cy] = projection.project([site.lng, site.lat]);
+            const selected = site.key === selectedSiteKey;
+            return <g key={site.key} role="button" tabIndex={0} aria-label={site.name}
+              className={`site-map-point is-${site.precision} ${selected ? "is-selected" : ""}`}
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => { event.stopPropagation(); onSelectDistrict(point); }}
-              onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectDistrict(point); } }}>
+              onClick={(event) => { event.stopPropagation(); onSelectSite(site); }}
+              onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectSite(site); } }}>
               <g transform={`translate(${cx} ${cy}) scale(${1 / (view.scale * (layout?.displayScale || 1))})`}>
-                <circle cx="0" cy="-18" r="23" className="district-point-hit" />
-                <path d="M0 0 C-3 -5 -14 -15 -14 -22 A14 14 0 1 1 14 -22 C14 -15 3 -5 0 0 Z" className="district-point-pin" />
-                <circle cx="0" cy="-22" r="5" className="district-point-center" />
-                {point.key === selectedDistrictKey ? <text x="20" y="-22" className="district-point-label">{point.name}</text> : null}
+                <circle cx="0" cy="-18" r="23" className="site-point-hit" />
+                <path d={PIN_PATH} className="site-point-pin" />
+                <circle cx="0" cy="-22" r="5" className="site-point-center" />
+                <text x="20" y="-22" className="site-point-label">{site.name}</text>
               </g>
-              <title>{point.name}</title>
+              <title>{site.name}</title>
             </g>;
           })}
         </g>
@@ -589,33 +614,40 @@ function MapViewport({ features, selectedSlug, region }) {
   return null;
 }
 
-function DistrictMarkers({ points, selectedSlug, selectedDistrictKey, onSelectDistrict }) {
+function SiteMarkers({ points, selectedSlug, selectedSiteKey, onSelectSite }) {
   const map = useMap();
   useEffect(() => {
     if (!map || !window.google?.maps) return;
     let markers = [];
     const update = () => {
       markers.forEach((marker) => marker.setMap(null));
-      markers = points.filter((point) => (map.getZoom() ?? 0) >= 8 || point.provinceSlug === selectedSlug).map((point) => {
-        const selected = point.key === selectedDistrictKey;
+      markers = visibleSites(points, selectedSlug, selectedSiteKey, (map.getZoom() ?? 0) >= 8).map((site) => {
+        const selected = site.key === selectedSiteKey;
         const marker = new window.google.maps.Marker({
-          map, position: { lat: point.lat, lng: point.lng }, title: point.name,
+          map, position: { lat: site.lat, lng: site.lng }, title: site.name,
           icon: {
-            path: "M0 0 C-3 -5 -14 -15 -14 -22 A14 14 0 1 1 14 -22 C14 -15 3 -5 0 0 Z",
-            fillColor: selected ? "#a05c00" : "#145c43", fillOpacity: 1,
+            path: PIN_PATH,
+            fillColor: selected ? PIN_COLORS.selected : PIN_COLORS[site.precision], fillOpacity: 1,
             strokeColor: "#f8f7ee", strokeWeight: selected ? 3 : 2,
             anchor: new window.google.maps.Point(0, 0), scale: 1.2
           },
           zIndex: selected ? 50 : 40
         });
-        marker.addListener("click", () => onSelectDistrict(point));
+        marker.addListener("click", () => onSelectSite(site));
         return marker;
       });
     };
     update();
     const listener = map.addListener("zoom_changed", update);
     return () => { listener.remove(); markers.forEach((marker) => marker.setMap(null)); };
-  }, [map, points, selectedSlug, selectedDistrictKey, onSelectDistrict]);
+  }, [map, points, selectedSlug, selectedSiteKey, onSelectSite]);
+
+  const focusedSite = points.find((site) => site.key === selectedSiteKey);
+  useEffect(() => {
+    if (!map || !focusedSite) return;
+    map.panTo({ lat: focusedSite.lat, lng: focusedSite.lng });
+    map.setZoom(13);
+  }, [map, focusedSite]);
   return null;
 }
 
@@ -631,9 +663,9 @@ export function ProvinceMap({
   language = "vi",
   zoomLabels,
   renderPopover,
-  districtPoints = [],
-  onSelectDistrict,
-  selectedDistrictKey
+  sitePoints = [],
+  onSelectSite,
+  selectedSiteKey
 }) {
   const forceFallback = mode !== "google";
   const features = useVisibleFeatures(region);
@@ -664,9 +696,9 @@ export function ProvinceMap({
         showIslands={showIslands}
         zoomLabels={zoomLabels}
         renderPopover={renderPopover}
-        districtPoints={districtPoints}
-        onSelectDistrict={onSelectDistrict}
-        selectedDistrictKey={selectedDistrictKey}
+        sitePoints={sitePoints}
+        onSelectSite={onSelectSite}
+        selectedSiteKey={selectedSiteKey}
       />
     );
   }
@@ -689,7 +721,7 @@ export function ProvinceMap({
       >
         <MapViewport features={features} selectedSlug={selectedSlug} region={region} />
         <IslandMarkers language={language} />
-        <DistrictMarkers points={districtPoints} selectedSlug={selectedSlug} selectedDistrictKey={selectedDistrictKey} onSelectDistrict={onSelectDistrict} />
+        <SiteMarkers points={sitePoints} selectedSlug={selectedSlug} selectedSiteKey={selectedSiteKey} onSelectSite={onSelectSite} />
         <ProvinceGeoJsonLayer
           features={features}
           countsBySlug={countsBySlug}

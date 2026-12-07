@@ -20,6 +20,23 @@ export const documentCopy = {
     mapHint: "Bấm vào tỉnh có màu để xem chi tiết",
     mapNoData: "Chưa có dữ liệu",
     zoom: { label: "Phóng to / thu nhỏ", zoomIn: "Phóng to", zoomOut: "Thu nhỏ", reset: "Về mặc định" },
+    sites: {
+      legend: "Ghim là điểm khảo sát, đặt theo địa chỉ ghi trong báo cáo.",
+      shortlist: "Điểm khảo sát",
+      shortlistHint: "Theo địa chỉ báo cáo",
+      recordsHere: "Hồ sơ tại điểm khảo sát",
+      clear: "Bỏ chọn",
+      clearLabel: "Bỏ chọn điểm khảo sát",
+      address: "Địa chỉ trong báo cáo",
+      source: "Nguồn tọa độ",
+      searchMap: "Xem trên Google Maps",
+      precision: {
+        site: "Vị trí công trình (đường/lô ghi trong báo cáo)",
+        zone: "Trong KCN (tâm khu công nghiệp)",
+        commune: "Cấp xã/phường (điểm đại diện)",
+        district: "Mới xác định được cấp huyện (chưa có tọa độ xã)"
+      }
+    },
     noApiKey: "Chưa có Google Maps API key — đang dùng bản đồ SVG nội bộ (vẫn bấm được vào từng tỉnh).",
     provincePanel: {
       zones: "Địa điểm / dự án",
@@ -128,6 +145,23 @@ export const documentCopy = {
     mapHint: "Click a coloured province for detail",
     mapNoData: "No data yet",
     zoom: { label: "Zoom", zoomIn: "Zoom in", zoomOut: "Zoom out", reset: "Reset view" },
+    sites: {
+      legend: "Pins mark survey sites from the addresses in the reports.",
+      shortlist: "Survey sites",
+      shortlistHint: "From report addresses",
+      recordsHere: "Records at this site",
+      clear: "Clear",
+      clearLabel: "Clear survey site",
+      address: "Address in report",
+      source: "Coordinate source",
+      searchMap: "Open in Google Maps",
+      precision: {
+        site: "Project site (street or plot in the report)",
+        zone: "Inside the industrial park (park centre)",
+        commune: "Commune/ward level (representative point)",
+        district: "District level only (commune not yet located)"
+      }
+    },
     noApiKey: "No Google Maps API key — using the built-in SVG map (provinces are still clickable).",
     provincePanel: {
       zones: "Locations / projects",
@@ -236,6 +270,23 @@ export const documentCopy = {
     mapHint: "色のついた省をクリックすると詳細",
     mapNoData: "資料なし",
     zoom: { label: "拡大・縮小", zoomIn: "拡大", zoomOut: "縮小", reset: "初期表示に戻す" },
+    sites: {
+      legend: "ピンは報告書の住所に基づく調査地点です。",
+      shortlist: "調査地点",
+      shortlistHint: "報告書の住所による",
+      recordsHere: "この地点の資料",
+      clear: "解除",
+      clearLabel: "調査地点の選択を解除",
+      address: "報告書の住所",
+      source: "座標の出典",
+      searchMap: "Google マップで見る",
+      precision: {
+        site: "工事地点（報告書の道路・区画）",
+        zone: "工業団地内（団地の中心）",
+        commune: "社・坊レベル（代表点）",
+        district: "郡レベルのみ（社は未確認）"
+      }
+    },
     noApiKey: "Google Maps API キーがないため内蔵 SVG 地図を表示しています（省はクリック可能）。",
     provincePanel: {
       zones: "地点・プロジェクト",

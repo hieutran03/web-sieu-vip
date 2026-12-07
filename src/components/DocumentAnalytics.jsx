@@ -185,7 +185,7 @@ export function DocumentAnalytics({ dc, language, stats, region, provinceSlug, z
         <div className="docs-narrative-head">
           <h3>{insight?.headline ?? dc.analytics.narrativeTitle}</h3>
           <div className="docs-narrative-actions">
-            <button type="button" onClick={runAi} disabled={loading}>
+            <button type="button" onClick={runAi} disabled={loading || !aiEnabled} aria-busy={loading}>
               {loading ? dc.analytics.aiLoading : dc.analytics.aiButton}
             </button>
             {!aiEnabled ? <em>{dc.analytics.aiDisabled}</em> : null}

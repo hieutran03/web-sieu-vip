@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { documentCopy } from "../documentCopy.js";
-import { DISTRICT_LOCATIONS } from "../data/districtLocations.js";
+import { SURVEY_SITES, isAtSite, siteForDocument } from "../data/surveySites.js";
 import { readRoute, resolveCatalogRoute, routeUrl } from "../lib/routes.js";
 import {
   adminSession,
@@ -60,13 +60,13 @@ function sortForCustomers(documents) {
   return [...documents].sort((a, b) => {
     const openable = Number(isHosted(b)) - Number(isHosted(a));
     if (openable !== 0) return openable;
-    return a.title.localeCompare(b.title, "vi");
+    return a.title.localeCompare(b.title, "vi", { numeric: true });
   });
 }
 
 export function DocumentsPage({ language }) {
   const dc = documentCopy[language] ?? documentCopy.vi;
-  const initial = useMemo(() => resolveCatalogRoute(readRoute(window.location), snapshotDocuments, DISTRICT_LOCATIONS), []);
+  const initial = useMemo(() => resolveCatalogRoute(readRoute(window.location), snapshotDocuments, siteForDocument), []);
 
   const [tab, setTab] = useState(initial.tab);
   // The tab strip lives in the site header; the page owns the state and portals the buttons up.
@@ -78,7 +78,7 @@ export function DocumentsPage({ language }) {
   const [region, setRegion] = useState(initial.region ?? null);
   const [provinceSlug, setProvinceSlug] = useState(initial.province ?? null);
   const [zoneKey, setZoneKey] = useState(initial.province && initial.zone ? `${initial.province}/${initial.zone}` : null);
-  const [districtKey, setDistrictKey] = useState(initial.district ?? null);
+  const [siteKey, setSiteKey] = useState(initial.site ?? null);
   const [category, setCategory] = useState(null);
   const [kind, setKind] = useState(null);
   const [query, setQuery] = useState("");
@@ -119,16 +119,16 @@ export function DocumentsPage({ language }) {
 
   // Keep selections shareable and convert old hash links to the new routes.
   useEffect(() => {
-    const url = routeUrl({ tab, region, province: provinceSlug, zone: zoneKey?.split("/")[1], district: districtKey });
+    const url = routeUrl({ tab, region, province: provinceSlug, zone: zoneKey?.split("/")[1], site: siteKey });
     if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== url) window.history.replaceState(null, "", url);
-  }, [provinceSlug, region, tab, zoneKey, districtKey]);
+  }, [provinceSlug, region, tab, zoneKey, siteKey]);
 
   useEffect(() => {
     const restore = () => {
-      const state = resolveCatalogRoute(readRoute(window.location), snapshotDocuments, DISTRICT_LOCATIONS);
+      const state = resolveCatalogRoute(readRoute(window.location), snapshotDocuments, siteForDocument);
       setTab(state.tab); setRegion(state.region); setProvinceSlug(state.province);
       setZoneKey(state.province && state.zone ? `${state.province}/${state.zone}` : null);
-      setDistrictKey(state.district);
+      setSiteKey(state.site);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -136,7 +136,7 @@ export function DocumentsPage({ language }) {
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, kind, provinceSlug, query, region, zoneKey, districtKey, hostedOnly]);
+  }, [category, kind, provinceSlug, query, region, zoneKey, siteKey, hostedOnly]);
 
   const countsBySlug = useMemo(() => {
     const counts = {};
@@ -156,14 +156,15 @@ export function DocumentsPage({ language }) {
     () => (zoneKey ? stats.zones.find((zone) => zone.key === zoneKey) ?? null : null),
     [stats.zones, zoneKey]
   );
-  const districtPoints = useMemo(() => DISTRICT_LOCATIONS.filter((point) =>
-    (!region || stats.provinces.some((province) => province.slug === point.provinceSlug && province.region === region)) &&
-    documents.some((doc) => doc.provinceSlug === point.provinceSlug && point.zones.includes(doc.zoneSlug) && doc.projectLocation)
+  const sitePoints = useMemo(() => SURVEY_SITES.filter((site) =>
+    (!region || stats.provinces.some((province) => province.slug === site.provinceSlug && province.region === region)) &&
+    documents.some((doc) => isAtSite(doc, site))
   ), [documents, region, stats.provinces]);
-  const selectedDistrict = districtPoints.find((point) => point.key === districtKey) ?? null;
-  const districtDocuments = useMemo(() => selectedDistrict ? documents.filter((doc) =>
-    doc.provinceSlug === selectedDistrict.provinceSlug && selectedDistrict.zones.includes(doc.zoneSlug) && doc.projectLocation
-  ) : [], [documents, selectedDistrict]);
+  const selectedSite = sitePoints.find((site) => site.key === siteKey) ?? null;
+  const siteDocuments = useMemo(
+    () => (selectedSite ? sortForCustomers(documents.filter((doc) => isAtSite(doc, selectedSite))) : []),
+    [documents, selectedSite]
+  );
   const provinceDocuments = useMemo(() => provinceSlug ? sortForCustomers(documents.filter((doc) => doc.provinceSlug === provinceSlug)).slice(0, 2) : [], [documents, provinceSlug]);
 
   const scopedDocuments = useMemo(
@@ -177,14 +178,14 @@ export function DocumentsPage({ language }) {
           kind,
           query: query.trim() || undefined,
           hostedOnly
-        }).filter((doc) => !selectedDistrict || (doc.provinceSlug === selectedDistrict.provinceSlug && selectedDistrict.zones.includes(doc.zoneSlug) && doc.projectLocation))
+        }).filter((doc) => !selectedSite || isAtSite(doc, selectedSite))
       ),
-    [category, documents, hostedOnly, kind, provinceSlug, query, region, selectedZone, selectedDistrict]
+    [category, documents, hostedOnly, kind, provinceSlug, query, region, selectedZone, selectedSite]
   );
   const facetCounts = useMemo(() => {
     const common = { region, province: provinceSlug, zone: selectedZone?.zoneSlug, query: query.trim() || undefined, hostedOnly };
-    const inDistrict = (doc) => !selectedDistrict || (doc.provinceSlug === selectedDistrict.provinceSlug && selectedDistrict.zones.includes(doc.zoneSlug) && doc.projectLocation);
-    const tally = (items, field) => items.filter(inDistrict).reduce((counts, doc) => {
+    const inSite = (doc) => !selectedSite || isAtSite(doc, selectedSite);
+    const tally = (items, field) => items.filter(inSite).reduce((counts, doc) => {
       counts[doc[field]] = (counts[doc[field]] ?? 0) + 1;
       return counts;
     }, {});
@@ -192,20 +193,20 @@ export function DocumentsPage({ language }) {
       categories: tally(filterDocuments(documents, { ...common, kind }), "category"),
       kinds: tally(filterDocuments(documents, { ...common, category }), "kind")
     };
-  }, [documents, region, provinceSlug, selectedZone, selectedDistrict, query, hostedOnly, kind, category]);
-  const analysisZone = selectedZone?.zoneSlug ?? (selectedDistrict?.zones.length === 1 ? selectedDistrict.zones[0] : undefined);
-  const analysisStats = useMemo(() => computeStats(filterDocuments(documents, { region, province: provinceSlug, zone: analysisZone }).filter((doc) => !selectedDistrict || Boolean(doc.projectLocation))), [documents, region, provinceSlug, analysisZone, selectedDistrict]);
+  }, [documents, region, provinceSlug, selectedZone, selectedSite, query, hostedOnly, kind, category]);
+  const analysisZone = selectedZone?.zoneSlug ?? selectedSite?.zone;
+  const analysisStats = useMemo(() => computeStats(filterDocuments(documents, { region, province: provinceSlug, zone: analysisZone }).filter((doc) => !selectedSite || isAtSite(doc, selectedSite))), [documents, region, provinceSlug, analysisZone, selectedSite]);
 
   const selectProvince = useCallback((slug) => {
     setProvinceSlug((current) => (current === slug ? null : slug));
     setZoneKey(null);
-    setDistrictKey(null);
+    setSiteKey(null);
   }, []);
 
-  const selectDistrict = useCallback((point) => {
-    setProvinceSlug(point.provinceSlug);
+  const selectSite = useCallback((site) => {
+    setProvinceSlug(site.provinceSlug);
     setZoneKey(null);
-    setDistrictKey(point.key);
+    setSiteKey(site.key);
   }, []);
 
   const openRecords = useCallback((nextZoneKey = undefined) => {
@@ -230,7 +231,7 @@ export function DocumentsPage({ language }) {
       {TABS.map((item) => (
         <a
           key={item}
-          href={routeUrl({ tab: item, region, province: provinceSlug, zone: zoneKey?.split("/")[1], district: districtKey })}
+          href={routeUrl({ tab: item, region, province: provinceSlug, zone: zoneKey?.split("/")[1], site: siteKey })}
           className={`docs-tab ${tab === item ? "is-active" : ""}`}
           aria-current={tab === item ? "page" : undefined}
           onClick={(event) => {
@@ -269,7 +270,7 @@ export function DocumentsPage({ language }) {
           </section>
 
           <section className="docs-region-tabs" aria-label={dc.regionAll}>
-            <button type="button" className={`region-tab ${!region ? "is-active" : ""}`} onClick={() => { setRegion(null); setProvinceSlug(null); setZoneKey(null); setDistrictKey(null); }}>
+            <button type="button" className={`region-tab ${!region ? "is-active" : ""}`} onClick={() => { setRegion(null); setProvinceSlug(null); setZoneKey(null); setSiteKey(null); }}>
               {dc.regionAll}
               <span>{stats.totals.documents}</span>
             </button>
@@ -283,7 +284,7 @@ export function DocumentsPage({ language }) {
                   setRegion((current) => (current === item.id ? null : item.id));
                   setProvinceSlug(null);
                   setZoneKey(null);
-                  setDistrictKey(null);
+                  setSiteKey(null);
                 }}
               >
                 {item.name[language] ?? item.name.vi}
@@ -303,10 +304,10 @@ export function DocumentsPage({ language }) {
                 mode={mapMode}
                 language={language}
                 zoomLabels={dc.zoom}
-                districtPoints={districtPoints}
-                onSelectDistrict={selectDistrict}
-                selectedDistrictKey={districtKey}
-                renderPopover={selectedDistrict ? undefined : (slug) => {
+                sitePoints={sitePoints}
+                onSelectSite={selectSite}
+                selectedSiteKey={siteKey}
+                renderPopover={selectedSite ? undefined : (slug) => {
                   const province = stats.provinces.find((item) => item.slug === slug);
                   if (!province) return null;
                   return (
@@ -352,8 +353,8 @@ export function DocumentsPage({ language }) {
                     {dc.mapNoData}
                   </span>
                 </div>
-                <em>{dc.mapHint}</em>
-                <em>{language === "ja" ? "点は旧行政区のおおよその位置です。" : language === "en" ? "Dots show approximate former district locations." : "Chấm thể hiện vị trí đại diện cấp quận/huyện theo địa chỉ cũ."} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></em>
+                <em className="legend-hint">{dc.mapHint}</em>
+                <em><span className="legend-hint">{dc.sites.legend} </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> · <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a></em>
               </div>
             </div>
 
@@ -362,31 +363,31 @@ export function DocumentsPage({ language }) {
               language={language}
               province={selectedProvince}
               zoneKey={zoneKey}
-              onSelectZone={(key) => { setDistrictKey(null); setZoneKey(key); }}
+              onSelectZone={(key) => { setSiteKey(null); setZoneKey(key); }}
               onOpenRecords={openRecords}
               onClose={() => {
                 setProvinceSlug(null);
                 setZoneKey(null);
-                setDistrictKey(null);
+                setSiteKey(null);
               }}
               regions={activeRegions}
               onSelectProvince={selectProvince}
-              districtPoints={districtPoints.filter((point) => point.provinceSlug === provinceSlug)}
-              selectedDistrict={districtKey}
-              onSelectDistrict={selectDistrict}
-              districtDocuments={districtDocuments}
+              sitePoints={sitePoints.filter((site) => site.provinceSlug === provinceSlug)}
+              selectedSite={selectedSite}
+              onSelectSite={selectSite}
+              siteDocuments={siteDocuments}
               provinceDocuments={provinceDocuments}
               onOpenDocument={setViewerDoc}
-              onClearDistrict={() => setDistrictKey(null)}
+              onClearSite={() => setSiteKey(null)}
             />
           </section>
 
           <div ref={recordsRef} className="docs-records-anchor" />
 
-          {selectedDistrict ? <div className="district-selection">
-            <span>{selectedDistrict.name} · {language === "ja" ? "区・郡のおおよその位置" : language === "en" ? "Approximate district location" : "Vị trí đại diện cấp quận/huyện"}</span>
-            <a href={selectedDistrict.source} target="_blank" rel="noreferrer">{language === "ja" ? "位置の出典" : language === "en" ? "Location source" : "Nguồn vị trí"}</a>
-            <button type="button" aria-label={language === "ja" ? "選択を解除" : language === "en" ? "Clear district" : "Bỏ chọn quận huyện"} onClick={() => setDistrictKey(null)}>×</button>
+          {selectedSite ? <div className="site-selection">
+            <span>{selectedSite.name} · {dc.sites.precision[selectedSite.precision]}</span>
+            <a href={selectedSite.source} target="_blank" rel="noreferrer">{dc.sites.source}</a>
+            <button type="button" aria-label={dc.sites.clearLabel} onClick={() => setSiteKey(null)}>×</button>
           </div> : null}
 
           <ScopeBar
@@ -400,7 +401,7 @@ export function DocumentsPage({ language }) {
             onClearProvince={() => {
               setProvinceSlug(null);
               setZoneKey(null);
-              setDistrictKey(null);
+              setSiteKey(null);
             }}
             onClearZone={() => setZoneKey(null)}
           />
@@ -433,7 +434,7 @@ export function DocumentsPage({ language }) {
                   const next = event.target.value || null;
                   const province = stats.provinces.find((item) => item.slug === next);
                   if (region && province && province.region !== region) setRegion(null);
-                  setProvinceSlug(next); setZoneKey(null); setDistrictKey(null);
+                  setProvinceSlug(next); setZoneKey(null); setSiteKey(null);
                 }}>
                   <option value="">{language === "ja" ? "すべての省・市" : language === "en" ? "All provinces" : "Tất cả tỉnh/thành"}</option>
                   {stats.provinces.filter((item) => !region || item.region === region).slice().sort((a, b) => a.name.localeCompare(b.name, "vi")).map((item) => <option key={item.slug} value={item.slug}>{item.name} ({item.documentCount})</option>)}
@@ -441,7 +442,7 @@ export function DocumentsPage({ language }) {
               </label>
               <label>
                 <span>{language === "ja" ? "地点・プロジェクト" : language === "en" ? "Location / project" : "Địa điểm / dự án"}</span>
-                <select aria-label={language === "ja" ? "地点・プロジェクト" : language === "en" ? "Location / project" : "Địa điểm / dự án"} value={zoneKey ?? ""} disabled={!selectedProvince} onChange={(event) => { setZoneKey(event.target.value || null); setDistrictKey(null); }}>
+                <select aria-label={language === "ja" ? "地点・プロジェクト" : language === "en" ? "Location / project" : "Địa điểm / dự án"} value={zoneKey ?? ""} disabled={!selectedProvince} onChange={(event) => { setZoneKey(event.target.value || null); setSiteKey(null); }}>
                   <option value="">{language === "ja" ? "すべての地点" : language === "en" ? "All locations" : "Tất cả địa điểm"}</option>
                   {(selectedProvince?.zones ?? []).slice().sort((a, b) => a.zoneName.localeCompare(b.zoneName, "vi")).map((item) => <option key={item.key} value={item.key}>{item.zoneName} ({item.documentCount})</option>)}
                 </select>
@@ -509,7 +510,7 @@ export function DocumentsPage({ language }) {
           region={region}
           provinceSlug={provinceSlug}
           zoneSlug={analysisZone}
-          aiEnabled={!selectedDistrict && (health?.ai?.enabled ?? false)}
+          aiEnabled={!selectedSite && (health?.ai?.enabled ?? false)}
         />
       ) : null}
 
@@ -638,7 +639,7 @@ function ScopeBar({ dc, language, region, province, zone, total, onClearRegion, 
   );
 }
 
-function ProvincePanel({ dc, language, province, zoneKey, onSelectZone, onOpenRecords, onClose, regions, onSelectProvince, districtPoints, selectedDistrict, onSelectDistrict, districtDocuments, provinceDocuments, onOpenDocument, onClearDistrict }) {
+function ProvincePanel({ dc, language, province, zoneKey, onSelectZone, onOpenRecords, onClose, regions, onSelectProvince, sitePoints, selectedSite, onSelectSite, siteDocuments, provinceDocuments, onOpenDocument, onClearSite }) {
   if (!province) {
     return (
       <aside className="docs-province-panel is-empty">
@@ -704,31 +705,39 @@ function ProvincePanel({ dc, language, province, zoneKey, onSelectZone, onOpenRe
         </div>
       </dl>
 
-      {districtPoints.length ? <section className="district-shortlist" aria-label={language === "ja" ? "区・郡" : language === "en" ? "Districts" : "Quận/huyện"}>
-        <div className="district-shortlist-heading">
-          <strong>{language === "ja" ? "区・郡の地点" : language === "en" ? "District locations" : "Điểm quận/huyện"}</strong>
-          <span>{language === "ja" ? "概略位置" : language === "en" ? "Approximate" : "Vị trí đại diện"}</span>
+      {sitePoints.length ? <section className="site-shortlist" aria-label={dc.sites.shortlist}>
+        <div className="site-shortlist-heading">
+          <strong>{dc.sites.shortlist}</strong>
+          <span>{dc.sites.shortlistHint}</span>
         </div>
-        <div className="district-shortlist-items">{districtPoints.map((point) => <button key={point.key} type="button" className={selectedDistrict === point.key ? "is-active" : ""} aria-pressed={selectedDistrict === point.key} onClick={() => onSelectDistrict(point)}>{point.name}</button>)}</div>
+        <div className="site-shortlist-items">{sitePoints.map((site) => <button key={site.key} type="button" className={selectedSite?.key === site.key ? "is-active" : ""} aria-pressed={selectedSite?.key === site.key} onClick={() => onSelectSite(site)}>{site.name}</button>)}</div>
       </section> : null}
 
-      {selectedDistrict && districtDocuments.length ? <section key={selectedDistrict} className="district-details map-selection-reveal" aria-live="polite">
-        <div className="district-details-header">
-          <strong>{language === "ja" ? "選択した地点の資料" : language === "en" ? "Records at this location" : "Hồ sơ tại khu vực đã chọn"}</strong>
-          <button type="button" onClick={onClearDistrict}>{language === "ja" ? "解除" : language === "en" ? "Clear" : "Bỏ chọn"}</button>
+      {selectedSite && siteDocuments.length ? <section key={selectedSite.key} className="site-details map-selection-reveal" aria-live="polite">
+        <div className="site-details-header">
+          <strong>{dc.sites.recordsHere}</strong>
+          <button type="button" onClick={onClearSite}>{dc.sites.clear}</button>
         </div>
-        <p className="district-precision">{language === "ja" ? "地図上の点は旧区・郡の代表地点です。" : language === "en" ? "The map point represents the former district, not the exact project site." : "Điểm trên bản đồ đại diện cho quận/huyện cũ, chưa phải vị trí chính xác của công trình."}</p>
-        {districtDocuments.map((doc) => <article className="district-record" key={doc.id}>
-          <strong>{doc.projectLocation.project}</strong>
-          <span>{doc.projectLocation.address}</span>
-          <div className="district-record-actions">
+        <div className="site-location">
+          <span>{dc.sites.address}</span>
+          <strong>{selectedSite.address}</strong>
+          <p className={`site-precision is-${selectedSite.precision}`}>{dc.sites.precision[selectedSite.precision]}</p>
+          {selectedSite.note ? <p className="site-note">{selectedSite.note[language] ?? selectedSite.note.vi}</p> : null}
+          <div className="site-record-actions">
+            <a href={`https://www.google.com/maps/search/?api=1&query=${selectedSite.lat},${selectedSite.lng}`} target="_blank" rel="noreferrer">{dc.sites.searchMap}</a>
+            <a href={selectedSite.source} target="_blank" rel="noreferrer">{dc.sites.source}</a>
+          </div>
+        </div>
+        {siteDocuments.map((doc) => <article className="site-record" key={doc.id}>
+          <strong>{doc.projectLocation?.project ?? doc.title}</strong>
+          {doc.projectLocation ? <span>{doc.title}</span> : null}
+          <div className="site-record-actions">
             {isHosted(doc) ? <button type="button" onClick={() => onOpenDocument(doc)}>{dc.card.open}</button> : <span>{dc.card.onRequest}</span>}
-            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${doc.projectLocation.project}, ${doc.projectLocation.address}`)}`} target="_blank" rel="noreferrer">{language === "ja" ? "住所を検索" : language === "en" ? "Search address" : "Tra địa chỉ"}</a>
           </div>
         </article>)}
       </section> : null}
 
-      {!selectedDistrict && provinceDocuments.length ? <section key={`preview:${province.slug}`} className="province-preview map-selection-reveal" aria-label={dc.provincePanel.documents}>
+      {!selectedSite && provinceDocuments.length ? <section key={`preview:${province.slug}`} className="province-preview map-selection-reveal" aria-label={dc.provincePanel.documents}>
         <div className="province-preview-heading">
           <strong>{language === "ja" ? "資料を探す" : language === "en" ? "Explore records" : "Hồ sơ tại đây"}</strong>
           <button type="button" onClick={() => onOpenRecords(null)}>{dc.provincePanel.openRecords} ({province.documentCount}) →</button>
@@ -741,7 +750,7 @@ function ProvincePanel({ dc, language, province, zoneKey, onSelectZone, onOpenRe
       </section> : null}
 
       {/* List view: fixed-height rows in a scroll container, so adding parks never resizes them. */}
-      {!selectedDistrict ? <div key={`zones:${province.slug}`} className="docs-zone-listview map-selection-reveal">
+      {!selectedSite ? <div key={`zones:${province.slug}`} className="docs-zone-listview map-selection-reveal">
         <div className="docs-zone-listhead">
           <span>{dc.provincePanel.zones}</span>
           <span>{dc.provincePanel.coverageColumn}</span>
@@ -752,7 +761,7 @@ function ProvincePanel({ dc, language, province, zoneKey, onSelectZone, onOpenRe
           <li>
             <button
               type="button"
-              className={`docs-zone-row is-all ${!zoneKey && !selectedDistrict ? "is-active" : ""}`}
+              className={`docs-zone-row is-all ${!zoneKey && !selectedSite ? "is-active" : ""}`}
               onClick={() => {
                 onSelectZone(null);
                 onOpenRecords(null);
